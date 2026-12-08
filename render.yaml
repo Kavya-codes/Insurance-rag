@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: insurance-rag
+    runtime: python
+    plan: free
+    buildCommand: >-
+      npm install --include=dev && npm run build &&
+      pip install --no-cache-dir -e ./insurance-rag &&
+      python -m insurance_rag.cli ingest
+    startCommand: uvicorn insurance_rag.api:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite

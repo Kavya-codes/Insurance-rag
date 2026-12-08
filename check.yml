@@ -1,0 +1,24 @@
+name: check
+on: [push, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e "./insurance-rag[dev]"
+      - run: cd insurance-rag && python -m pytest -q
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - run: npm install && npm run build
+      - name: Real evaluation (manual run only)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.1-flash-lite
+        run: |
+          cd insurance-rag
+          python -m insurance_rag.cli ingest
+          python -m insurance_rag.cli eval --skip-llm
+          cat reports/latest.md >> "$GITHUB_STEP_SUMMARY"
