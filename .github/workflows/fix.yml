@@ -1,0 +1,42 @@
+name: fix-and-check
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put files in their folders
+        run: |
+          mv_if() { if [ -f "$1" ]; then mv -f "$1" "$2"; fi; }
+          mv_if App.tsx src/App.tsx
+          for f in api cli config evaluate pipeline retriever; do mv_if $f.py insurance-rag/src/insurance_rag/$f.py; done
+          mv_if test_guardrails.py insurance-rag/tests/test_guardrails.py
+          mv_if pyproject.toml insurance-rag/pyproject.toml
+          mv_if requirements.txt insurance-rag/requirements.txt
+          mv_if README.md insurance-rag/README.md
+          if grep -q GEMINI_JUDGE_MODEL .env.example; then cp .env.example insurance-rag/.env.example; fi
+          rm -f check.yml insurance-rag/data/index/embeddings.json
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Move files into correct folders"
+          git push
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - name: Tests
+        run: pip install -e "./insurance-rag[dev]" && cd insurance-rag && python -m pytest -q
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Frontend build
+        run: npm install && npm run build
+      - name: Real evaluation
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.1-flash-lite
+        run: |
+          cd insurance-rag
+          python -m insurance_rag.cli ingest
+          python -m insurance_rag.cli eval --skip-llm
+          cat reports/latest.md >> "$GITHUB_STEP_SUMMARY"
