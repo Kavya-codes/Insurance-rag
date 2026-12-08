@@ -196,3 +196,7 @@ Baseline metrics from `reports/latest.json` (40 golden queries: 34 answerable + 
 2. Add document-type and insurer metadata filters (`irdai`, `pmjay`, `insurer`, `effective_year`) to `/ask` and CLI queries.
 3. Swap flat NumPy cosine search for FAISS or Qdrant if the corpus grows beyond ~50,000 chunks.
 4. Add automated sentence-level citation verification before returning answers to end users.
+
+## Deployment
+
+See [DEPLOYMENT.md](../DEPLOYMENT.md). Production uses Gemini embeddings and the FlashRank reranker, which replace sentence-transformers mentioned elsewhere in this README. Older evaluation numbers do not apply to this setup.

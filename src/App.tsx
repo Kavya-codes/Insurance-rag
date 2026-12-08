@@ -1151,6 +1151,11 @@ export default function App() {
                       <span>{loading ? "Searching..." : "Ask question"}</span>
                     </button>
                   </div>
+                  {loading && (
+                    <p role="status" className="mt-2 text-xs text-stone-500">
+                      On the free server, the first request after a quiet period can take about a minute.
+                    </p>
+                  )}
                 </form>
               </div>
 

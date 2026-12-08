@@ -13,12 +13,12 @@ from insurance_rag.evaluate import evaluate_pipeline, load_golden_set, write_rep
 from insurance_rag.generate import GeminiAnswerGenerator
 from insurance_rag.ingest import load_documents
 from insurance_rag.pipeline import AnswerResponse, InsuranceRAGPipeline
-from insurance_rag.retriever import CrossEncoderReranker, HybridRetriever, SentenceTransformerEmbedder
+from insurance_rag.retriever import FlashRankReranker, GeminiEmbedder, HybridRetriever
 
 
 def _build_retriever_from_settings(settings: Settings) -> HybridRetriever:
-    embedder = SentenceTransformerEmbedder(model_name=settings.embedding_model)
-    reranker = CrossEncoderReranker(model_name=settings.reranker_model)
+    embedder = GeminiEmbedder(settings.embedding_model, settings.gemini_api_key)
+    reranker = FlashRankReranker(settings.reranker_model)
     return HybridRetriever(
         embedder=embedder,
         reranker=reranker,
@@ -54,6 +54,7 @@ def cmd_ingest(settings: Settings) -> int:
     retriever = _build_retriever_from_settings(settings)
     retriever.index_chunks(chunks)
     retriever.save(settings.index_dir)
+    retriever.reranker.load()  # download at build time, not on first request
 
     print(
         f"Ingested {len(docs)} documents -> {len(chunks)} chunks "
@@ -70,8 +71,8 @@ def cmd_ask(
 ) -> int:
     retriever = HybridRetriever.load(
         index_dir=settings.index_dir,
-        embedder=SentenceTransformerEmbedder(model_name=settings.embedding_model),
-        reranker=CrossEncoderReranker(model_name=settings.reranker_model),
+        embedder=GeminiEmbedder(settings.embedding_model, settings.gemini_api_key),
+        reranker=FlashRankReranker(settings.reranker_model),
         rrf_k=settings.rrf_k,
         candidate_top_k=settings.candidate_top_k,
     )
@@ -88,8 +89,8 @@ def cmd_ask(
 def cmd_chat(settings: Settings) -> int:
     retriever = HybridRetriever.load(
         index_dir=settings.index_dir,
-        embedder=SentenceTransformerEmbedder(model_name=settings.embedding_model),
-        reranker=CrossEncoderReranker(model_name=settings.reranker_model),
+        embedder=GeminiEmbedder(settings.embedding_model, settings.gemini_api_key),
+        reranker=FlashRankReranker(settings.reranker_model),
         rrf_k=settings.rrf_k,
         candidate_top_k=settings.candidate_top_k,
     )
@@ -119,8 +120,8 @@ def cmd_chat(settings: Settings) -> int:
 def cmd_eval(settings: Settings, skip_llm: bool = False, skip_judge: bool = False) -> int:
     retriever = HybridRetriever.load(
         index_dir=settings.index_dir,
-        embedder=SentenceTransformerEmbedder(model_name=settings.embedding_model),
-        reranker=CrossEncoderReranker(model_name=settings.reranker_model),
+        embedder=GeminiEmbedder(settings.embedding_model, settings.gemini_api_key),
+        reranker=FlashRankReranker(settings.reranker_model),
         rrf_k=settings.rrf_k,
         candidate_top_k=settings.candidate_top_k,
     )

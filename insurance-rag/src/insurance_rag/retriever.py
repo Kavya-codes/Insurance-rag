@@ -110,61 +110,62 @@ class Reranker(Protocol):
         ...
 
 
-class SentenceTransformerEmbedder:
-    """Lazy-loading dense embedder backed by sentence-transformers."""
+class GeminiEmbedder:
+    """Dense embeddings from the Gemini API (no local model)."""
 
-    def __init__(self, model_name: str = "sentence-transformers/all-MiniLM-L6-v2") -> None:
-        self.model_name = model_name
-        self._model: object | None = None
+    def __init__(self, model_name: str = "gemini-embedding-001", api_key: str = "", dim: int = 768) -> None:
+        self.model_name, self.api_key, self.dim = model_name, api_key, dim
+        self._client: object | None = None
 
-    def _get_model(self) -> object:
-        if self._model is None:
-            from sentence_transformers import SentenceTransformer
-
-            self._model = SentenceTransformer(self.model_name)
-        return self._model
-
-    def encode(self, texts: Sequence[str]) -> list[list[float]]:
+    def _embed(self, texts: Sequence[str], task_type: str) -> list[list[float]]:
         if not texts:
             return []
-        model = self._get_model()
-        vectors = model.encode(  # type: ignore[attr-defined]
-            list(texts),
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
-        return [list(map(float, row)) for row in vectors]
+        if not self.api_key:
+            raise RuntimeError("GEMINI_API_KEY is not set.")
+        from google import genai
+        from google.genai import types
+
+        if self._client is None:
+            self._client = genai.Client(api_key=self.api_key)
+        config = types.EmbedContentConfig(task_type=task_type, output_dimensionality=self.dim)
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), 50):
+            result = self._client.models.embed_content(  # type: ignore[attr-defined]
+                model=self.model_name, contents=list(texts[start : start + 50]), config=config
+            )
+            vectors.extend(list(e.values) for e in result.embeddings)
+        return vectors
+
+    def encode(self, texts: Sequence[str]) -> list[list[float]]:
+        return self._embed(texts, "RETRIEVAL_DOCUMENT")
+
+    def encode_query(self, text: str) -> list[float]:
+        return self._embed([text], "RETRIEVAL_QUERY")[0]
 
 
-class CrossEncoderReranker:
-    """Lazy-loading cross-encoder reranker with sigmoid score normalization into [0, 1]."""
+class FlashRankReranker:
+    """ONNX cross-encoder reranker (no PyTorch). Scores are in [0, 1]."""
 
-    def __init__(self, model_name: str = "cross-encoder/ms-marco-MiniLM-L-6-v2") -> None:
+    def __init__(self, model_name: str = "ms-marco-MiniLM-L-12-v2", cache_dir: str = "") -> None:
         self.model_name = model_name
+        self.cache_dir = cache_dir or str(Path(__file__).resolve().parents[2] / ".models")
         self._model: object | None = None
 
-    def _get_model(self) -> object:
+    def load(self) -> object:
         if self._model is None:
-            from sentence_transformers import CrossEncoder
+            from flashrank import Ranker
 
-            self._model = CrossEncoder(self.model_name)
+            self._model = Ranker(model_name=self.model_name, cache_dir=self.cache_dir)
         return self._model
-
-    @staticmethod
-    def _sigmoid(x: float) -> float:
-        if x >= 0:
-            z = math.exp(-x)
-            return 1.0 / (1.0 + z)
-        z = math.exp(x)
-        return z / (1.0 + z)
 
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
         if not passages:
             return []
-        model = self._get_model()
-        pairs = [(query, passage) for passage in passages]
-        raw_scores = model.predict(pairs)  # type: ignore[attr-defined]
-        return [self._sigmoid(float(s)) for s in raw_scores]
+        from flashrank import RerankRequest
+
+        request = RerankRequest(query=query, passages=[{"id": i, "text": p} for i, p in enumerate(passages)])
+        scores = {r["id"]: float(r["score"]) for r in self.load().rerank(request)}  # type: ignore[attr-defined]
+        return [scores[i] for i in range(len(passages))]
 
 
 class _PurePythonBM25:
@@ -252,8 +253,8 @@ class HybridRetriever:
         rrf_k: int = 60,
         candidate_top_k: int = 20,
     ) -> None:
-        self.embedder: Embedder = embedder or SentenceTransformerEmbedder()
-        self.reranker: Reranker = reranker or CrossEncoderReranker()
+        self.embedder: Embedder = embedder or GeminiEmbedder()
+        self.reranker: Reranker = reranker or FlashRankReranker()
         self.rrf_k = rrf_k
         self.candidate_top_k = candidate_top_k
 
@@ -383,7 +384,9 @@ class HybridRetriever:
             range(len(self.chunks)), key=lambda i: bm25_scores[i], reverse=True
         )
 
-        query_vec = _normalize_vector(self.embedder.encode([expanded_query])[0])
+        encode_query = getattr(self.embedder, "encode_query", None)
+        raw_query = encode_query(expanded_query) if encode_query else self.embedder.encode([expanded_query])[0]
+        query_vec = _normalize_vector(raw_query)
         if np is not None and self.embeddings:
             mat = np.asarray(self.embeddings, dtype=np.float32)
             q_arr = np.asarray(query_vec, dtype=np.float32)

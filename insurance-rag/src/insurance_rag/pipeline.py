@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any, Sequence
@@ -166,6 +167,13 @@ class InsuranceRAGPipeline:
         k = top_k or self.final_top_k
         retrieved = self.retriever.retrieve(cleaned_q, top_k=k)
         best_score = max((r.score for r in retrieved), default=0.0)
+
+        # Short follow-ups ("what about that?") need the previous question to retrieve well.
+        referential = re.search(r"\b(it|that|this|those|these|they|them|what about)\b", cleaned_q, re.I)
+        if history and referential and best_score < self.abstention_threshold:
+            previous = next((m["content"] for m in reversed(history) if m["role"] == "user"), "")
+            retrieved = self.retriever.retrieve(f"{previous} {cleaned_q}", top_k=k)
+            best_score = max((r.score for r in retrieved), default=0.0)
 
         if not retrieved or best_score < self.abstention_threshold:
             return AnswerResponse(

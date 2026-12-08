@@ -34,8 +34,8 @@ class Settings:
     gemini_api_key: str = ""
     gemini_model: str = "gemini-4-hydrogen"
     gemini_judge_model: str = "gemini-4-hydrogen"
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
-    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    embedding_model: str = "gemini-embedding-001"
+    reranker_model: str = "ms-marco-MiniLM-L-12-v2"
 
     raw_data_dir: Path = Path("data/raw")
     index_dir: Path = Path("data/index")
@@ -62,7 +62,7 @@ def load_settings(base_dir: Path | None = None, load_env_file: bool = True) -> S
         else:
             load_dotenv(override=False)
 
-    root = base_dir or Path.cwd()
+    root = base_dir or Path(__file__).resolve().parents[2]
 
     def _resolve_path(env_key: str, default_rel: str) -> Path:
         val = os.environ.get(env_key, default_rel).strip() or default_rel
@@ -74,12 +74,12 @@ def load_settings(base_dir: Path | None = None, load_env_file: bool = True) -> S
         gemini_model=os.environ.get("GEMINI_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen",
         gemini_judge_model=os.environ.get("GEMINI_JUDGE_MODEL", "gemini-4-hydrogen").strip() or "gemini-4-hydrogen",
         embedding_model=(
-            os.environ.get("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2").strip()
-            or "sentence-transformers/all-MiniLM-L6-v2"
+            os.environ.get("EMBEDDING_MODEL", "gemini-embedding-001").strip()
+            or "gemini-embedding-001"
         ),
         reranker_model=(
-            os.environ.get("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2").strip()
-            or "cross-encoder/ms-marco-MiniLM-L-6-v2"
+            os.environ.get("RERANKER_MODEL", "ms-marco-MiniLM-L-12-v2").strip()
+            or "ms-marco-MiniLM-L-12-v2"
         ),
         raw_data_dir=_resolve_path("RAW_DATA_DIR", "data/raw"),
         index_dir=_resolve_path("INDEX_DIR", "data/index"),

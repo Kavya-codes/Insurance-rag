@@ -254,6 +254,7 @@ def write_reports(
 
     payload: dict[str, Any] = {
         "summary": asdict(summary),
+        "pipeline": "gemini+flashrank",
         "results": [asdict(r) for r in results],
     }
     json_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
